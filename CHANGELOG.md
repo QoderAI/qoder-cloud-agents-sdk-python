@@ -5,6 +5,28 @@ existing `0.1.0` release; earlier development prereleases are not listed.
 
 ## [Unreleased]
 
+## [0.17.0]
+
+### Added
+
+- Add optional Managed `sessions.events.send(busy_mode="reject" | "steer")` in synchronous and asynchronous clients. Omit it for the service's `reject` default (HTTP 409 during an active Turn); `steer` (Beta) appends a user message without cancelling the Turn. Respond to pending tool confirmation or custom tool results first.
+- Add Forward Template `managed_tool_config.schedule` request/response types with `access_scope="identity" | "template"`. Omit or clear `schedule` for the identity default; template scope limits management to Schedules created by that Template and cannot be expanded by Identity overrides.
+- Add Managed Session Agent patch `name` and `description`. Pass `betas=["session-agent-patch-2026-07-21"]`; patches change the embedded snapshot, not its Agent ID/version or coordinator roster. Wait for idle when a clean Turn boundary is required.
+
+### Fixed
+
+- Make Forward `ManagedToolConfigParam.enabled_tools` optional so the documented empty-object clearing form is typed correctly. Template updates replace the whole baseline; `None`, `{}`, or `enabled_tools=[]` clears the managed capabilities.
+- Document Managed SA Key direct access with the existing `auth_mode="sa", access_token=sa_key` configuration. Add synchronous/asynchronous `--managed-direct` SA Key examples; the default still exchanges and caches a shared SAT for Forward and Managed. Forward business APIs require PAT or SAT.
+
+### Breaking changes
+
+- Narrow Managed `UserMessageEventParams.content` to text and image blocks, matching the public user-message contract. Document and redacted blocks are no longer accepted by that request type; historical response parsing and tool-result document input remain unchanged.
+
+### Migration
+
+- Send user messages as non-empty text/image arrays; use image Base64, HTTPS URL or uploaded File sources. Put document results in supported `user.tool_result` or `user.custom_tool_result` events instead of user messages. This is a typing correction, not new client-side runtime validation.
+- Existing `extra_body={"busy_mode": "steer"}` calls remain supported; use the explicit `busy_mode="steer"` argument for typed access. No new Beta header is added automatically.
+
 ## [0.16.0]
 
 ### Added

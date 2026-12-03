@@ -15308,6 +15308,22 @@ class ManagedCapabilityOverride(BaseModel)
 
 # qca.forward.types.managed\_tool\_config
 
+<a id="qca.forward.types.managed_tool_config.ManagedScheduleConfig"></a>
+
+## ManagedScheduleConfig
+
+```python
+class ManagedScheduleConfig(BaseModel)
+```
+
+[[view_source]](https://github.com/QoderAI/qoder-cloud-agents-sdk-python/blob/main/src/qca/forward/types/managed_tool_config.py)
+
+Template Schedule scope; template confines management to its Schedules.
+
+<a id="qca.forward.types.managed_tool_config.ManagedScheduleConfig.access_scope"></a>
+
+#### access\_scope
+
 <a id="qca.forward.types.managed_tool_config.ManagedToolConfig"></a>
 
 ## ManagedToolConfig
@@ -15324,9 +15340,29 @@ Forward-managed tools, distinct from tools[].enabled_tools.
 
 #### enabled\_tools
 
+<a id="qca.forward.types.managed_tool_config.ManagedToolConfig.schedule"></a>
+
+#### schedule
+
 <a id="qca.forward.types.managed_tool_config_param"></a>
 
 # qca.forward.types.managed\_tool\_config\_param
+
+<a id="qca.forward.types.managed_tool_config_param.ManagedScheduleConfigParam"></a>
+
+## ManagedScheduleConfigParam
+
+```python
+class ManagedScheduleConfigParam(TypedDict)
+```
+
+[[view_source]](https://github.com/QoderAI/qoder-cloud-agents-sdk-python/blob/main/src/qca/forward/types/managed_tool_config_param.py)
+
+Schedule management scope; omission defaults to identity.
+
+<a id="qca.forward.types.managed_tool_config_param.ManagedScheduleConfigParam.access_scope"></a>
+
+#### access\_scope
 
 <a id="qca.forward.types.managed_tool_config_param.ManagedToolConfigParam"></a>
 
@@ -15338,11 +15374,15 @@ class ManagedToolConfigParam(TypedDict)
 
 [[view_source]](https://github.com/QoderAI/qoder-cloud-agents-sdk-python/blob/main/src/qca/forward/types/managed_tool_config_param.py)
 
-Replaces the complete enabled list; [] disables all managed tools.
+Replaces the entire Template baseline; {} or enabled_tools=[] clears it.
 
 <a id="qca.forward.types.managed_tool_config_param.ManagedToolConfigParam.enabled_tools"></a>
 
 #### enabled\_tools
+
+<a id="qca.forward.types.managed_tool_config_param.ManagedToolConfigParam.schedule"></a>
+
+#### schedule
 
 <a id="qca.forward.types.mcp_server"></a>
 
@@ -24989,6 +25029,7 @@ def send(
         UserToolResultEventParams,
         SystemMessageEventParams,
     ]],
+    busy_mode: Union[Literal["reject", "steer"], NotGiven] = NOT_GIVEN,
     workspace_id: Union[str, None, NotGiven] = NOT_GIVEN,
     betas: Union[List[str], None, NotGiven] = NOT_GIVEN,
     extra_headers: Dict[str, str] | None = None,
@@ -25001,6 +25042,10 @@ def send(
 [[view_source]](https://github.com/QoderAI/qoder-cloud-agents-sdk-python/blob/main/src/qca/managed/resources/sessions/events.py)
 
 POST /sessions/{session_id}/events.
+
+Omit busy_mode for the server's reject default (409 during an active Turn).
+Use steer (Beta) to append user.message without cancelling the current Turn.
+Respond to pending tool confirmation or custom tool results first.
 
 <a id="qca.managed.resources.sessions.events.Events.stream"></a>
 
@@ -25108,6 +25153,7 @@ async def send(
         UserToolResultEventParams,
         SystemMessageEventParams,
     ]],
+    busy_mode: Union[Literal["reject", "steer"], NotGiven] = NOT_GIVEN,
     workspace_id: Union[str, None, NotGiven] = NOT_GIVEN,
     betas: Union[List[str], None, NotGiven] = NOT_GIVEN,
     extra_headers: Dict[str, str] | None = None,
@@ -25120,6 +25166,10 @@ async def send(
 [[view_source]](https://github.com/QoderAI/qoder-cloud-agents-sdk-python/blob/main/src/qca/managed/resources/sessions/events.py)
 
 POST /sessions/{session_id}/events.
+
+Omit busy_mode for the server's reject default (409 during an active Turn).
+Use steer (Beta) to append user.message without cancelling the current Turn.
+Respond to pending tool confirmation or custom tool results first.
 
 <a id="qca.managed.resources.sessions.events.AsyncEvents.stream"></a>
 
@@ -35321,6 +35371,19 @@ class SessionAgentUpdateParam(TypedDict)
 
 [[view_source]](https://github.com/QoderAI/qoder-cloud-agents-sdk-python/blob/main/src/qca/managed/types/session_agent_update_param.py)
 
+Patch the embedded snapshot, not its ID/version or coordinator roster.
+
+model, system, skills, name and description require session-agent-patch-2026-07-21.
+Lists are complete replacements; wait for idle for a clean Turn boundary.
+
+<a id="qca.managed.types.session_agent_update_param.SessionAgentUpdateParam.name"></a>
+
+#### name
+
+<a id="qca.managed.types.session_agent_update_param.SessionAgentUpdateParam.description"></a>
+
+#### description
+
 <a id="qca.managed.types.session_agent_update_param.SessionAgentUpdateParam.model"></a>
 
 #### model
@@ -35822,6 +35885,10 @@ class SessionEventSendParams(TypedDict)
 <a id="qca.managed.types.session_event_send_params.SessionEventSendParams.events"></a>
 
 #### events
+
+<a id="qca.managed.types.session_event_send_params.SessionEventSendParams.busy_mode"></a>
+
+#### busy\_mode
 
 <a id="qca.managed.types.session_event_send_params.SessionEventSendParams.workspace_id"></a>
 
@@ -38942,6 +39009,8 @@ class UserMessageEventParams(TypedDict)
 ```
 
 [[view_source]](https://github.com/QoderAI/qoder-cloud-agents-sdk-python/blob/main/src/qca/managed/types/user_message_event_params.py)
+
+User input accepts a non-empty array of text or image blocks.
 
 <a id="qca.managed.types.user_message_event_params.UserMessageEventParams.content"></a>
 
