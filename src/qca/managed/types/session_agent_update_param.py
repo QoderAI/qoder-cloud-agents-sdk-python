@@ -18,6 +18,14 @@ __all__ = ["SessionAgentUpdateParam"]
 
 
 class SessionAgentUpdateParam(TypedDict, total=False):
+    """Patch the embedded snapshot, not its ID/version or coordinator roster.
+
+    model, system, skills, name and description require session-agent-patch-2026-07-21.
+    Lists are complete replacements; wait for idle for a clean Turn boundary.
+    """
+
+    name: str
+    description: str
     model: Union[str, ModelConfigParams]
     system: Optional[str]
     skills: List[Union[QoderSkillParams, CustomSkillParams]]

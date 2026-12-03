@@ -89,6 +89,23 @@ clients accept the same configuration). `QODER_ACCESS_TOKEN` supplies the select
 mode's token; only PAT mode falls back to `QODER_PAT`. Ordinary clients do not read
 `QODER_SA_KEY` or implicitly exchange it.
 
+Managed also accepts the complete SA Key directly, without exchanging a SAT:
+
+```python
+import os
+from qca import Managed
+
+with Managed(auth_mode="sa", access_token=os.environ["QODER_SA_KEY"]) as managed:
+    agents = managed.agents.list(limit=1)
+```
+
+`AsyncManaged` accepts the same static configuration. Forward business APIs
+require PAT or SAT, not a raw SA Key. Use the credential below to exchange and
+cache a SAT shared by Forward and Managed. The runnable SA Key example preserves
+that shared-SAT default; select `python -m examples.auth.sa_key --managed-direct`
+(or add `--async`) for Managed-only direct access. Configure the matching CN base
+URL explicitly when using a CN key.
+
 ```python
 from qca import Forward, Managed, ServiceAccountCredential
 
