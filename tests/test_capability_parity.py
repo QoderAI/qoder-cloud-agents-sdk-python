@@ -19,7 +19,16 @@ import httpx
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from qca import APIResponseValidationError, AsyncForward, AsyncManaged, BadRequestError, Forward, Managed, __version__
+from qca import (
+    APIResponseValidationError,
+    AsyncForward,
+    AsyncManaged,
+    BadRequestError,
+    ConflictError,
+    Forward,
+    Managed,
+    __version__,
+)
 from qca.common._types import NOT_GIVEN
 from qca.forward import types as ft
 from qca.managed import types as mt
@@ -835,3 +844,208 @@ def test_mcp_top_level_policy_request_and_response_types(policy):
         assert snapshot.to_dict() == tool
     with pytest.raises(ValidationError):
         adapter(mt.MCPToolsetParams, mt).validate_python({**tool, "permission_policy": {"type": "deny"}})
+
+
+@pytest.mark.parametrize("busy_mode", [NOT_GIVEN, "reject", "steer"])
+async def test_managed_send_busy_mode_contract(async_, busy_mode):
+    """Official /api/sessions/events/send: optional body field, checked 2026-12-03."""
+    events = [{"type": "user.message", "content": [{"type": "text", "text": "Check login first"}]}]
+    expected = {"events": events}
+    if busy_mode is not NOT_GIVEN:
+        expected["busy_mode"] = busy_mode
+
+    def handle(request):
+        assert request.method == "POST"
+        assert request.url.raw_path == f"/api/v1/managed/sessions/{ESCAPED}/events?custom=kept".encode()
+        assert json.loads(request.content) == expected
+        assert request.headers["qoder-workspace-id"] == "workspace_test"
+        assert request.headers["x-test"] == "kept"
+        assert "x-qoder-beta" not in request.headers
+        assert request.extensions["timeout"]["read"] == 12.5
+        return reply({"data": [{"id": "evt_one", **events[0]}]})
+
+    async with client_for(async_, "managed", handle) as client:
+        result = await resolve(
+            client.sessions.events.send(
+                SEGMENT,
+                events=events,
+                busy_mode=busy_mode,
+                workspace_id="workspace_test",
+                extra_headers={"X-Test": "kept"},
+                extra_query={"custom": "kept"},
+                timeout=12.5,
+            )
+        )
+        assert result.data[0].id == "evt_one"
+        assert result.data[0].content[0].text == "Check login first"
+
+
+async def test_managed_busy_mode_extra_body_override_and_conflict(async_):
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        assert json.loads(request.content) == {"events": [], "busy_mode": "steer"}
+        return reply({"error": {"type": "invalid_request_error", "message": "Pending action"}}, 409)
+
+    async with client_for(async_, "managed", handle) as client:
+        with pytest.raises(ConflictError):
+            await resolve(
+                client.sessions.events.send(
+                    "sess_one", events=[], busy_mode="reject", extra_body={"busy_mode": "steer"}
+                )
+            )
+    assert len(calls) == 1
+
+
+def test_managed_busy_mode_request_type():
+    request_type = adapter(mt.SessionEventSendParams, mt)
+    assert request_type.validate_python({"events": []}) == {"events": []}
+    for value in ["reject", "steer"]:
+        payload = {"events": [], "busy_mode": value}
+        assert request_type.validate_python(payload) == payload
+    for value in [None, "cancel", True]:
+        with pytest.raises(ValidationError):
+            request_type.validate_python({"events": [], "busy_mode": value})
+
+
+@pytest.mark.parametrize("method", ["create", "update"])
+@pytest.mark.parametrize(
+    "config",
+    [
+        NOT_GIVEN,
+        None,
+        {},
+        {"enabled_tools": []},
+        {"enabled_tools": ["schedule"], "schedule": None},
+        {"enabled_tools": ["schedule"], "schedule": {"access_scope": "identity"}},
+        {"enabled_tools": ["schedule"], "schedule": {"access_scope": "template"}},
+    ],
+)
+async def test_template_schedule_scope_contract(async_, method, config):
+    """Official Forward templates create/update and schedule-management contracts."""
+    expected = {"name": "scheduler", "model": "auto", "environment_id": "env_one"} if method == "create" else {}
+    if config is not NOT_GIVEN:
+        expected["managed_tool_config"] = config
+    response = {"id": "tmpl_one"}
+    if config is not NOT_GIVEN:
+        response["managed_tool_config"] = config if config else {"enabled_tools": []}
+
+    def handle(request):
+        assert request.method == "POST"
+        suffix = "/templates" + ("/tmpl_one" if method == "update" else "")
+        assert request.url.path == "/api/v1/forward" + suffix
+        assert json.loads(request.content) == expected
+        return reply(response)
+
+    async with client_for(async_, "forward", handle) as client:
+        options = {"managed_tool_config": config}
+        template = await resolve(
+            client.templates.create(name="scheduler", model="auto", environment_id="env_one", **options)
+            if method == "create"
+            else client.templates.update("tmpl_one", **options)
+        )
+        assert template.to_dict() == response
+        if isinstance(config, dict) and config.get("schedule"):
+            assert isinstance(template.managed_tool_config.schedule, ft.ManagedScheduleConfig)
+            assert template.managed_tool_config.schedule.access_scope == config["schedule"]["access_scope"]
+
+
+def test_template_schedule_scope_public_types():
+    request_type = adapter(ft.ManagedToolConfigParam, ft)
+    for payload in [
+        {},
+        {"schedule": None},
+        {"schedule": {}},
+        {"enabled_tools": []},
+        {"enabled_tools": ["future_selector"], "schedule": {"access_scope": "template"}},
+    ]:
+        assert request_type.validate_python(payload) == payload
+    for payload in [
+        {"enabled_tools": None},
+        {"schedule": {"access_scope": None}},
+        {"schedule": {"access_scope": "workspace"}},
+    ]:
+        with pytest.raises(ValidationError):
+            request_type.validate_python(payload)
+    assert adapter(ft.ManagedScheduleConfigParam, ft).validate_python({}) == {}
+    parsed = ft.ManagedToolConfig.model_validate(
+        {"enabled_tools": ["schedule"], "schedule": {"access_scope": "template", "future": True}}
+    )
+    assert parsed.schedule.future is True
+    assert ft.ManagedToolConfig.model_validate({"enabled_tools": []}).schedule is None
+    with pytest.raises(ValidationError):
+        ft.ManagedToolConfig.model_validate({"enabled_tools": [], "schedule": {"access_scope": "workspace"}})
+
+
+async def test_managed_session_patch_name_description(async_):
+    """Official /api/sessions/update: strings and the existing patch Beta header."""
+    patch = {"name": "Login reviewer", "description": "", "tools": [{"type": "browser_toolset_20260714"}]}
+    snapshot = {"id": "agent_one", "version": 7, **patch}
+
+    def handle(request):
+        assert request.method == "POST" and request.url.path == "/api/v1/managed/sessions/sess_one"
+        assert json.loads(request.content) == {"agent": patch}
+        assert request.headers["x-qoder-beta"] == "session-agent-patch-2026-07-21,browser-use-2026-07-14"
+        return reply({"id": "sess_one", "agent": snapshot})
+
+    async with client_for(async_, "managed", handle) as client:
+        session = await resolve(
+            client.sessions.update(
+                "sess_one", agent=patch, betas=["session-agent-patch-2026-07-21", "browser-use-2026-07-14"]
+            )
+        )
+        assert session.agent.name == "Login reviewer" and session.agent.description == ""
+        assert session.agent.version == 7
+        assert session.agent.to_dict() == snapshot
+
+
+def test_managed_session_patch_public_fields():
+    fields = get_type_hints(mt.SessionAgentUpdateParam, vars(mt), vars(mt))
+    assert set(fields) == {"name", "description", "model", "system", "skills", "mcp_servers", "tools"}
+    request_type = adapter(mt.SessionAgentUpdateParam, mt)
+    for payload in [{"name": "Reviewer"}, {"description": ""}]:
+        assert request_type.validate_python(payload) == payload
+    for field in ["name", "description"]:
+        with pytest.raises(ValidationError):
+            request_type.validate_python({field: None})
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"type": "base64", "media_type": "image/png", "data": "aW1hZ2U="},
+        {"type": "url", "url": "https://example.test/image.png"},
+        {"type": "file", "file_id": "file_image"},
+    ],
+)
+def test_managed_user_message_text_image_contract(source):
+    payload = {
+        "type": "user.message",
+        "content": [{"type": "text", "text": "Describe"}, {"type": "image", "source": source}],
+    }
+    assert adapter(mt.UserMessageEventParams, mt).validate_python(payload) == payload
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"type": "document", "source": {"type": "text", "media_type": "text/plain", "data": "report"}},
+        {"type": "redacted", "data": "hidden"},
+    ],
+)
+def test_managed_user_message_excludes_document_redacted(block):
+    """Official event-schemas#message-content-blocks; not runtime SDK validation."""
+    with pytest.raises(ValidationError):
+        adapter(mt.UserMessageEventParams, mt).validate_python({"type": "user.message", "content": [block]})
+    if block["type"] == "document":
+        for request_type, identifier in [
+            (mt.UserToolResultEventParams, "tool_use_id"),
+            (mt.UserCustomToolResultEventParams, "custom_tool_use_id"),
+        ]:
+            payload = {
+                "type": "user.tool_result" if identifier == "tool_use_id" else "user.custom_tool_result",
+                identifier: "tool_one",
+                "content": [block],
+            }
+            assert adapter(request_type, mt).validate_python(payload) == payload

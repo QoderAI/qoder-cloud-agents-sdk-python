@@ -1,7 +1,7 @@
-"""Exchange an SA Key automatically; list Forward templates and Managed agents.
+"""Use an SA Key directly for Managed or exchange a shared SAT for both APIs.
 
 Set QODER_SA_KEY and QODER_SA_REGION=cn|global in the process environment.
-Run: python -m examples.auth.sa_key [--async]
+Run: python -m examples.auth.sa_key [--async] [--managed-direct]
 """
 
 import argparse
@@ -28,8 +28,14 @@ def config():
     return dict(sa_key=os.environ["QODER_SA_KEY"], region=region, scopes=["qca.access", "forward.access"]), host
 
 
-def main():
+def main(*, managed_direct=False):
     options, host = config()
+    if managed_direct:
+        with Managed(
+            auth_mode="sa", access_token=options["sa_key"], base_url=f"{host}/api/v1/cloud", max_retries=0
+        ) as managed:
+            print("Managed agents:", len(managed.agents.list(limit=1).data))
+        return
     with ServiceAccountCredential(**options) as credential:
         with (
             Forward(credential=credential, base_url=f"{host}/api/v1/forward", max_retries=0) as forward,
@@ -39,8 +45,14 @@ def main():
             print("Managed agents:", len(managed.agents.list(limit=1).data))
 
 
-async def async_main():
+async def async_main(*, managed_direct=False):
     options, host = config()
+    if managed_direct:
+        async with AsyncManaged(
+            auth_mode="sa", access_token=options["sa_key"], base_url=f"{host}/api/v1/cloud", max_retries=0
+        ) as managed:
+            print("Managed agents:", len((await managed.agents.list(limit=1)).data))
+        return
     async with AsyncServiceAccountCredential(**options) as credential:
         async with (
             AsyncForward(credential=credential, base_url=f"{host}/api/v1/forward", max_retries=0) as forward,
@@ -53,9 +65,15 @@ async def async_main():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--async", dest="use_async", action="store_true")
+    parser.add_argument(
+        "--managed-direct", action="store_true", help="Use the SA Key without SAT exchange (Managed only)"
+    )
     args = parser.parse_args()
     try:
-        asyncio.run(async_main()) if args.use_async else main()
+        if args.use_async:
+            asyncio.run(async_main(managed_direct=args.managed_direct))
+        else:
+            main(managed_direct=args.managed_direct)
     except Exception as error:
         # Avoid dumping authentication headers from an HTTP error traceback.
         print(f"SA Key example failed: {type(error).__name__}")

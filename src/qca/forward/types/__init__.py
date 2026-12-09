@@ -143,7 +143,9 @@ from .identity_usage import IdentityUsage as IdentityUsage
 from .image_source_param import ImageSourceParam as ImageSourceParam
 from .managed_capability_override import ManagedCapabilityOverride as ManagedCapabilityOverride
 from .managed_capability_override import ManagedCapabilityOverrideParam as ManagedCapabilityOverrideParam
+from .managed_tool_config import ManagedScheduleConfig as ManagedScheduleConfig
 from .managed_tool_config import ManagedToolConfig as ManagedToolConfig
+from .managed_tool_config_param import ManagedScheduleConfigParam as ManagedScheduleConfigParam
 from .managed_tool_config_param import ManagedToolConfigParam as ManagedToolConfigParam
 from .mcp_server import MCPServer as MCPServer
 from .mcp_server_override import MCPServerOverride as MCPServerOverride

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List, Optional, Union
+from typing import TYPE_CHECKING, List, Literal, Optional, Union
 
 from typing_extensions import Required, TypedDict
 
@@ -30,5 +30,6 @@ class SessionEventSendParams(TypedDict, total=False):
             ]
         ]
     ]
+    busy_mode: Literal["reject", "steer"]
     workspace_id: Optional[str]
     betas: List[str]

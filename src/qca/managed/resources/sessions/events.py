@@ -86,6 +86,7 @@ class Events(SyncAPIResource):
                 SystemMessageEventParams,
             ]
         ],
+        busy_mode: Union[Literal["reject", "steer"], NotGiven] = NOT_GIVEN,
         workspace_id: Union[str, None, NotGiven] = NOT_GIVEN,
         betas: Union[List[str], None, NotGiven] = NOT_GIVEN,
         extra_headers: Dict[str, str] | None = None,
@@ -93,10 +94,15 @@ class Events(SyncAPIResource):
         extra_body: Dict[str, Any] | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = NOT_GIVEN,
     ) -> SendSessionEvents:
-        """POST /sessions/{session_id}/events."""
+        """POST /sessions/{session_id}/events.
+
+        Omit busy_mode for the server's reject default (409 during an active Turn).
+        Use steer (Beta) to append user.message without cancelling the current Turn.
+        Respond to pending tool confirmation or custom tool results first.
+        """
         _path = path_template("/sessions/{session_id}/events", session_id=session_id)
         options = make_request_options(
-            body={"events": events},
+            body={"events": events, "busy_mode": busy_mode},
             query={},
             headers={"qoder-workspace-id": workspace_id, "x-qoder-beta": betas},
             extra_headers=extra_headers,
@@ -231,6 +237,7 @@ class AsyncEvents(AsyncAPIResource):
                 SystemMessageEventParams,
             ]
         ],
+        busy_mode: Union[Literal["reject", "steer"], NotGiven] = NOT_GIVEN,
         workspace_id: Union[str, None, NotGiven] = NOT_GIVEN,
         betas: Union[List[str], None, NotGiven] = NOT_GIVEN,
         extra_headers: Dict[str, str] | None = None,
@@ -238,10 +245,15 @@ class AsyncEvents(AsyncAPIResource):
         extra_body: Dict[str, Any] | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = NOT_GIVEN,
     ) -> SendSessionEvents:
-        """POST /sessions/{session_id}/events."""
+        """POST /sessions/{session_id}/events.
+
+        Omit busy_mode for the server's reject default (409 during an active Turn).
+        Use steer (Beta) to append user.message without cancelling the current Turn.
+        Respond to pending tool confirmation or custom tool results first.
+        """
         _path = path_template("/sessions/{session_id}/events", session_id=session_id)
         options = make_request_options(
-            body={"events": events},
+            body={"events": events, "busy_mode": busy_mode},
             query={},
             headers={"qoder-workspace-id": workspace_id, "x-qoder-beta": betas},
             extra_headers=extra_headers,
